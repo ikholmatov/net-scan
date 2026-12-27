@@ -29,5 +29,8 @@ changelog:
   filters:
     exclude: ["^docs:", "^test:", "^ci:"]
 
+# CI authenticates with CI_JOB_TOKEN, which can create releases and push to
+# the generic package registry (but not to the project uploads API).
 gitlab_urls:
-  use_package_registry: false
+  use_package_registry: true
+  use_job_token: true
