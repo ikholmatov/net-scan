@@ -279,6 +279,36 @@ func TestHeaderShowsHint(t *testing.T) {
 	}
 }
 
+func TestNarrowTerminalDropsLowPriorityColumns(t *testing.T) {
+	long := "conference-room-display.local" // 29 chars: must survive at 80 columns
+	m, _, _ := newTestModel(t)
+	m = feed(m, updates(aliveHost(a1, long, time.Millisecond, 22)))
+
+	m, _ = step(m, tea.WindowSizeMsg{Width: 80, Height: 30})
+	v := m.View()
+	if !strings.Contains(v, long) {
+		t.Fatalf("hostname truncated at 80 cols:\n%s", v)
+	}
+	if strings.Contains(v, "VENDOR") {
+		t.Fatalf("vendor column should be hidden at 80 cols:\n%s", v)
+	}
+	for _, l := range strings.Split(v, "\n") {
+		if w := len([]rune(strings.TrimRight(l, " "))); w > 80 {
+			t.Fatalf("line wider than terminal (%d): %q", w, l)
+		}
+	}
+
+	m, _ = step(m, tea.WindowSizeMsg{Width: 140, Height: 30})
+	if v := m.View(); !strings.Contains(v, "VENDOR") || !strings.Contains(v, "MAC") || !strings.Contains(v, long) {
+		t.Fatalf("wide terminal should show every column:\n%s", v)
+	}
+
+	m, _ = step(m, tea.WindowSizeMsg{Width: 60, Height: 30})
+	if v := m.View(); strings.Contains(v, "MAC ") || !strings.Contains(v, "192.168.1.1") {
+		t.Fatalf("very narrow terminal should drop MAC too:\n%s", v)
+	}
+}
+
 func TestLogBufferKeepsLastLines(t *testing.T) {
 	b := NewLogBuffer(2)
 	b.Write([]byte("one\ntwo\n"))

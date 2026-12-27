@@ -107,16 +107,71 @@ func (m Model) viewProgress() string {
 	return fmt.Sprintf("%s %d/%d %s", bar, done, p.Total, stDim.Render(state))
 }
 
+// columns holds cell widths; mac/vendor == 0 means the column is hidden.
 type columns struct{ ip, status, latency, host, mac, vendor, ports int }
 
-func (m Model) columns() columns {
-	c := columns{ip: 15, status: 8, latency: 7, mac: 17}
-	fixed := 2 /* cursor+mark */ + 1 + c.ip + 1 + c.status + 1 + c.latency + 1 + 1 + c.mac + 1 + 1
-	flex := max(m.width-fixed, 30)
-	c.host = flex * 30 / 100
-	c.vendor = flex * 25 / 100
-	c.ports = flex - c.host - c.vendor
+const (
+	macWidth    = 17
+	minPorts    = 12
+	maxHostCol  = 32
+	maxVendor   = 24
+	minVendor   = 10
+	fixedPrefix = 3 /* cursor, mark, space */ + 15 + 1 + 8 + 1 + 7 + 1 // through the space before HOSTNAME
+)
+
+// columns fits the table to the terminal. Priority: full hostname, then
+// ports, then vendor (shrunk before ports are truncated). When space runs
+// out the vendor column is dropped first, then MAC.
+func (m Model) columns(rows []model.Host) columns {
+	hostWant, vendorWant, portsWant := len("HOSTNAME"), len("VENDOR"), len("PORTS")
+	for _, h := range rows {
+		hostWant = max(hostWant, ansi.StringWidth(h.Hostname))
+		vendorWant = max(vendorWant, ansi.StringWidth(h.Vendor))
+		portsWant = max(portsWant, ansi.StringWidth(output.FormatPorts(h.Ports)))
+	}
+	hostWant, vendorWant = min(hostWant, maxHostCol), min(vendorWant, maxVendor)
+
+	base := columns{ip: 15, status: 8, latency: 7}
+	layouts := []struct{ mac, vendor bool }{{true, true}, {true, false}, {false, false}}
+	for _, l := range layouts {
+		c := base
+		avail := m.width - fixedPrefix - 1 /* space before PORTS */
+		if l.mac {
+			c.mac = macWidth
+			avail -= macWidth + 1
+		}
+		if l.vendor {
+			avail--
+			// give ports what they need first; vendor takes the rest, but at least minVendor
+			c.vendor = min(vendorWant, max(avail-hostWant-portsWant, minVendor))
+		}
+		if avail >= hostWant+c.vendor+minPorts {
+			c.host = hostWant
+			c.ports = avail - c.host - c.vendor
+			return c
+		}
+	}
+	// Nothing fits comfortably: share what is left between hostname and ports.
+	avail := max(m.width-fixedPrefix-1, 16)
+	c := base
+	c.host = avail * 55 / 100
+	c.ports = avail - c.host
 	return c
+}
+
+// cells renders values for the visible columns only.
+func (c columns) cells(ip, status, latency, host, mac, vendor, portsCell string, portsStyled bool) string {
+	parts := []string{cell(ip, c.ip), cell(status, c.status), cell(latency, c.latency), cell(host, c.host)}
+	if c.mac > 0 {
+		parts = append(parts, cell(mac, c.mac))
+	}
+	if c.vendor > 0 {
+		parts = append(parts, cell(vendor, c.vendor))
+	}
+	if !portsStyled {
+		portsCell = cell(portsCell, c.ports)
+	}
+	return strings.Join(append(parts, portsCell), " ")
 }
 
 func cell(s string, w int) string {
@@ -125,12 +180,9 @@ func cell(s string, w int) string {
 }
 
 func (m Model) viewTable() string {
-	c := m.columns()
 	rows := m.visibleRows()
-	header := "   " + strings.Join([]string{ // cursor + change mark + space
-		cell("IP", c.ip), cell("STATUS", c.status), cell("LATENCY", c.latency), cell("HOSTNAME", c.host),
-		cell("MAC", c.mac), cell("VENDOR", c.vendor), cell("PORTS", c.ports),
-	}, " ")
+	c := m.columns(rows)
+	header := "   " + c.cells("IP", "STATUS", "LATENCY", "HOSTNAME", "MAC", "VENDOR", "PORTS", false) // cursor + mark + space
 	lines := []string{stHeader.Render(strings.TrimRight(header, " "))}
 
 	height := m.tableHeight()
@@ -175,10 +227,7 @@ func (m Model) viewRow(h model.Host, c columns, selected bool) string {
 	if h.Change == model.PortsChanged && !selected {
 		portsCell = stChanged.Render(portsCell)
 	}
-	body := mark + " " + strings.Join([]string{
-		cell(h.Addr.String(), c.ip), cell(status, c.status), cell(output.FormatRTT(h), c.latency),
-		cell(h.Hostname, c.host), cell(macString(h), c.mac), cell(h.Vendor, c.vendor), portsCell,
-	}, " ")
+	body := mark + " " + c.cells(h.Addr.String(), status, output.FormatRTT(h), h.Hostname, macString(h), h.Vendor, portsCell, true)
 	cursor := " "
 	switch {
 	case selected:
