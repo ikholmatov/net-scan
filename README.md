@@ -18,7 +18,7 @@ net-scan · 192.168.1.0/24 · en0 · raw                              12 alive /
 go install gitlab.com/ikholmatov/net-scan/cmd/net-scan@latest
 ```
 
-or grab a binary from the releases page (built with GoReleaser, `CGO_ENABLED=0`).
+or grab a binary from the [GitLab](https://gitlab.com/ikholmatov/net-scan/-/releases) or [GitHub](https://github.com/ikholmatov/net-scan/releases) releases page (built with GoReleaser, `CGO_ENABLED=0`). GitHub is a mirror; the module path stays `gitlab.com/ikholmatov/net-scan`.
 
 ## Usage
 
