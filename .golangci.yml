@@ -1,0 +1,26 @@
+version: "2"
+
+linters:
+  enable:
+    - errorlint
+    - gocritic
+    - misspell
+    - revive
+    - unconvert
+    - unparam
+  settings:
+    revive:
+      rules:
+        - name: exported
+          disabled: true
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      # Best-effort writes/closes on sockets and terminals are intentional.
+      - linters: [errcheck]
+        text: "Error return value of `.*(Close|SetReadDeadline|SetDeadline|Flush|Write|WriteTo|Call|Copy|Host)` is not checked"
+
+formatters:
+  enable:
+    - gofmt
