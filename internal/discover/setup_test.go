@@ -45,6 +45,30 @@ func TestBuildDetectsMode(t *testing.T) {
 	t.Logf("mode=%s hint=%q", s.Mode, s.Hint)
 }
 
+func TestBuildUnprivilegedUsesFreshARP(t *testing.T) {
+	if testing.Short() {
+		t.Skip("integration: opens sockets")
+	}
+	for method, wantWrapped := range map[string]bool{"auto": true, "all": true, "tcp": false, "icmp": false} {
+		o := defaultOpts(t)
+		o.Method = method
+		s, err := Build(o)
+		if err != nil {
+			if method == "icmp" {
+				continue // datagram ICMP may be unavailable (Linux ping_group_range)
+			}
+			t.Fatal(err)
+		}
+		s.Close()
+		if s.Mode != ModeUnprivileged {
+			t.Skip("running with raw privileges; FreshARP is only for unprivileged mode")
+		}
+		if _, wrapped := s.Discoverer.(*FreshARP); wrapped != wantWrapped {
+			t.Errorf("method %s: FreshARP wrapped = %v, want %v", method, wrapped, wantWrapped)
+		}
+	}
+}
+
 func TestBuildRejectsUnknownMethod(t *testing.T) {
 	o := defaultOpts(t)
 	o.Method = "carrier-pigeon"

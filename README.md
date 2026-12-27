@@ -73,7 +73,7 @@ the sockets, not by checking for root.
 | Mode | When | How hosts are found |
 |---|---|---|
 | `raw` | Linux with `CAP_NET_RAW` (root or `sudo setcap cap_net_raw+ep $(which net-scan)`), macOS with access to `/dev/bpf*` (root or Wireshark's ChmodBPF) | broadcast ARP on the local subnet (finds firewalled hosts, reliable MACs); ICMP + TCP beyond the router |
-| `unprivileged` | everything else on Linux/macOS | TCP probes to 80/443/22/445/3389 (SYN-ACK **or** RST ⇒ alive), datagram ICMP where allowed, MACs from the OS ARP cache |
+| `unprivileged` | everything else on Linux/macOS | TCP probes to 80/443/22/445/3389 (SYN-ACK **or** RST ⇒ alive), datagram ICMP where allowed, MACs from the OS ARP cache; a local host whose ARP entry appears (or changes MAC) during the scan counts as alive (`arp-cache`), so devices that drop every probe are still found — entries that predate the scan are ignored because the OS keeps them for minutes after a device leaves |
 | `native` | Windows | `SendARP` + `IcmpSendEcho` from iphlpapi; no admin rights, no Npcap |
 
 ## Speed

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,9 +37,9 @@ func New(format string, w io.Writer, all bool) (Writer, error) {
 	case "json":
 		return &buffered{filter: f, flush: func(hs []model.Host) error { return writeJSON(w, hs) }}, nil
 	case "ndjson":
-		return &ndjsonWriter{filter: f, enc: json.NewEncoder(w)}, nil
+		return &once{Writer: &ndjsonWriter{filter: f, enc: json.NewEncoder(w)}, filter: f}, nil
 	case "csv":
-		return &csvWriter{filter: f, w: csv.NewWriter(w)}, nil
+		return &once{Writer: &csvWriter{filter: f, w: csv.NewWriter(w)}, filter: f}, nil
 	}
 	return nil, fmt.Errorf("unknown output format %q (want one of %v)", format, Formats)
 }
@@ -46,23 +48,51 @@ type filter struct{ all bool }
 
 func (f filter) keep(h model.Host) bool { return f.all || h.Status == model.Alive }
 
-// buffered collects hosts and renders them sorted by address on Close.
+// once drops repeated addresses on streaming writers: a row that was
+// already written cannot be taken back, so the first final snapshot wins.
+type once struct {
+	Writer
+	filter
+	seen map[netip.Addr]bool
+}
+
+func (o *once) Host(h model.Host) error {
+	if o.seen[h.Addr] {
+		return nil
+	}
+	if o.keep(h) {
+		if o.seen == nil {
+			o.seen = map[netip.Addr]bool{}
+		}
+		o.seen[h.Addr] = true
+	}
+	return o.Writer.Host(h)
+}
+
+// buffered collects hosts and renders them sorted by address on Close. A
+// repeated address replaces the earlier snapshot.
 type buffered struct {
 	filter
-	hosts []model.Host
+	hosts map[netip.Addr]model.Host
 	flush func([]model.Host) error
 }
 
 func (b *buffered) Host(h model.Host) error {
+	if b.hosts == nil {
+		b.hosts = map[netip.Addr]model.Host{}
+	}
 	if b.keep(h) {
-		b.hosts = append(b.hosts, h)
+		b.hosts[h.Addr] = h
+	} else {
+		delete(b.hosts, h.Addr)
 	}
 	return nil
 }
 
 func (b *buffered) Close() error {
-	slices.SortFunc(b.hosts, func(x, y model.Host) int { return x.Addr.Compare(y.Addr) })
-	return b.flush(b.hosts)
+	out := slices.Collect(maps.Values(b.hosts))
+	slices.SortFunc(out, func(x, y model.Host) int { return x.Addr.Compare(y.Addr) })
+	return b.flush(out)
 }
 
 func writeTable(w io.Writer, hs []model.Host) error {

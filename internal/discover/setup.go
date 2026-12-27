@@ -63,6 +63,10 @@ func Build(o Options) (*Setup, error) {
 		return nil, err
 	}
 	s.Discoverer = multi
+	if s.Mode == ModeUnprivileged && (o.Method == "auto" || o.Method == "all" || o.Method == "") {
+		// Catch hosts that ignore every probe but still answer the kernel's ARP.
+		s.Discoverer = &FreshARP{Inner: multi, Load: loadSystemARP, IsLocal: o.Iface.Contains}
+	}
 
 	cache := NewARPCache()
 	s.MACLookup = func(a netip.Addr) net.HardwareAddr {

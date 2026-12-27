@@ -17,7 +17,7 @@ headless/scriptable mode that share a single engine.
 | Linux | raw ARP via `AF_PACKET` (`mdlayher/packet`), raw ICMP | `AF_PACKET` opens (root or `setcap cap_net_raw+ep`) |
 | macOS | raw ARP via `/dev/bpf` (`gopacket/bsdbpf`), raw ICMP | `/dev/bpf*` opens (root or ChmodBPF) |
 | Windows | native `SendARP` + `IcmpSendEcho` via `x/sys/windows` | always "native", no admin needed |
-| Fallback | TCP connect probes + unprivileged UDP-ICMP + OS ARP cache | unprivileged; header shows hint |
+| Fallback | TCP connect probes + unprivileged UDP-ICMP + OS ARP cache (entries learned during the scan ⇒ alive, method `arp-cache`) | unprivileged; header shows hint |
 
 Mode is detected by capability (does the socket/device open?), not by uid.
 

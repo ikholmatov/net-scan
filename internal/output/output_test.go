@@ -112,6 +112,27 @@ func TestCSVEmptyWritesOnlyHeader(t *testing.T) {
 	}
 }
 
+// The engine may send a late update (e.g. a MAC learned after enrichment
+// finished) for a host that was already final.
+func TestRepeatedHostIsWrittenOnce(t *testing.T) {
+	first := hosts()[2] // 192.168.1.1, no MAC
+	late := first
+	late.MAC = net.HardwareAddr{0xb8, 0x27, 0xeb, 9, 9, 9}
+	for _, format := range Formats {
+		var buf bytes.Buffer
+		w, _ := New(format, &buf, false)
+		w.Host(first)
+		w.Host(late)
+		w.Close()
+		if n := strings.Count(buf.String(), "192.168.1.1"); n != 1 {
+			t.Errorf("%s: host written %d times:\n%s", format, n, buf.String())
+		}
+		if (format == "table" || format == "json") && !strings.Contains(buf.String(), "b8:27:eb:09:09:09") {
+			t.Errorf("%s: buffered output should keep the latest snapshot:\n%s", format, buf.String())
+		}
+	}
+}
+
 func TestUnknownFormat(t *testing.T) {
 	if _, err := New("xml", &bytes.Buffer{}, false); err == nil {
 		t.Fatal("expected error")
